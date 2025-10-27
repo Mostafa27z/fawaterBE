@@ -40,6 +40,16 @@ class CurrencyController extends Controller
 
     return response()->json($currencies);
 }
+public function getDefault()
+{
+    $defaultCurrency = Currency::where('is_default', true)->first();
+
+    if (!$defaultCurrency) {
+        return response()->json(['message' => 'No default currency found'], 404);
+    }
+
+    return response()->json($defaultCurrency);
+}
 
 
     public function store(Request $request)

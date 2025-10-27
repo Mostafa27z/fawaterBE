@@ -57,36 +57,43 @@ class ClientController extends Controller
 
 
     public function store(Request $request)
-    {
-        $request->validate([
-            'name'        => 'required|string|max:255',
-            'email'       => 'nullable|email',
-            'phone'       => 'nullable|string|max:20',
-            'address'     => 'nullable|string|max:255',
-            'corporate_id'=> 'nullable|exists:users,id',
-        ]);
+{
+    $request->validate([
+        'name'        => 'required|string|max:255',
+        'email'       => 'nullable|email',
+        'phone'       => 'nullable|string|max:20',
+        'address'     => 'nullable|string|max:255',
+        'corporate_id'=> 'nullable|exists:users,id',
+    ]);
 
-        $user = $request->user();
+    $user = $request->user();
 
-        $corporateId = $user->hasRole('corporate')
-            ? $user->id
-            : $request->corporate_id; // moderators must specify corporate
-
-        if (!$corporateId) {
-            return response()->json(['message' => 'Corporate ID is required'], 422);
-        }
-
-        $client = Client::create([
-            'name'         => $request->name,
-            'email'        => $request->email,
-            'phone'        => $request->phone,
-            'address'      => $request->address,
-            'corporate_id' => $corporateId,
-            'added_by'     => $user->id,
-        ]);
-
-        return response()->json($client, 201);
+    // Determine corporate_id intelligently
+    if ($user->hasRole('corporate')) {
+        $corporateId = $user->id;
+    } elseif ($user->corporate_id) {
+        // Moderator or user linked to a corporate
+        $corporateId = $user->corporate_id;
+    } else {
+        $corporateId = $request->corporate_id;
     }
+
+    if (!$corporateId) {
+        return response()->json(['message' => 'Corporate ID is required'], 422);
+    }
+
+    $client = Client::create([
+        'name'         => $request->name,
+        'email'        => $request->email,
+        'phone'        => $request->phone,
+        'address'      => $request->address,
+        'corporate_id' => $corporateId,
+        'added_by'     => $user->id,
+    ]);
+
+    return response()->json($client, 201);
+}
+
 
     public function show(Client $client)
     {

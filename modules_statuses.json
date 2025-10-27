@@ -1,5 +1,9 @@
 {
     "Auth": true,
     "Currencies": true,
-    "Corporate": true
+    "Corporate": true,
+    "Invoices": true,
+    "Analysis": true,
+    "Timer": true,
+    "Tasks": true
 }

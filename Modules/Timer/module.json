@@ -1,0 +1,11 @@
+{
+    "name": "Timer",
+    "alias": "timer",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Timer\\Providers\\TimerServiceProvider"
+    ],
+    "files": []
+}

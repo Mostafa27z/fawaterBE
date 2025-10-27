@@ -123,7 +123,53 @@ class CurrencyControllerTest extends TestCase
     $this->assertFalse($currency1->is_default, 'First currency should no longer be default');
     $this->assertTrue($currency2->is_default, 'Second currency should now be default');
 }
+/** @test */
+    public function it_returns_the_default_currency()
+    {
+        // Arrange: create multiple currencies
+        $usd = Currency::factory()->create([
+            'name' => 'US Dollar',
+            'code' => 'USD',
+            'is_default' => true,
+        ]);
 
+        Currency::factory()->create([
+            'name' => 'Euro',
+            'code' => 'EUR',
+            'is_default' => false,
+        ]);
+
+        // Act
+        $response = $this->getJson('/api/currencies/default');
+
+        // Assert
+        $response->assertStatus(200)
+                 ->assertJson([
+                     'id' => $usd->id,
+                     'code' => 'USD',
+                     'is_default' => true,
+                 ]);
+    }
+
+    /** @test */
+    public function it_returns_404_if_no_default_currency_exists()
+    {
+        // Arrange: all currencies non-default
+        Currency::factory()->create([
+            'name' => 'Euro',
+            'code' => 'EUR',
+            'is_default' => false,
+        ]);
+
+        // Act
+        $response = $this->getJson('/api/currencies/default');
+
+        // Assert
+        $response->assertStatus(404)
+                 ->assertJson([
+                     'message' => 'No default currency found',
+                 ]);
+    }
     public function test_can_delete_currency(): void
     {
         $currency = Currency::factory()->create();

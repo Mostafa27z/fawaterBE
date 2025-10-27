@@ -135,4 +135,76 @@ class User extends Authenticatable
     {
         return $this->corporate && $this->corporate->hasRole('corporate');
     }
+   public function assignRole(string $roleName)
+{
+    $role = Role::where('name', $roleName)->first();
+    
+    if (!$role) {
+        throw new \Exception("Role '{$roleName}' not found");
+    }
+
+    // Only attach if not already attached
+    if (!$this->roles()->where('role_id', $role->id)->exists()) {
+        $this->roles()->attach($role->id);
+    }
+
+    // Force reload the relationship
+    $this->load('roles');
+    
+    return $this;
+}
+// In App\Models\User.php
+
+public function createdGroups()
+{
+    return $this->hasMany(\Modules\Tasks\Models\Group::class, 'created_by');
+}
+
+// public function groups()
+// {
+//     return $this->belongsToMany(\Modules\Tasks\Models\Group::class, 'group_user')
+//                 ->withPivot('role')
+//                 ->withTimestamps();
+// }
+
+public function assignedTasks()
+{
+    return $this->hasMany(\Modules\Tasks\Models\Task::class, 'assigned_to');
+}
+
+public function createdTasks()
+{
+    return $this->hasMany(\Modules\Tasks\Models\Task::class, 'created_by');
+}
+
+public function taskAssignments()
+{
+    return $this->belongsToMany(\Modules\Tasks\Models\Task::class, 'task_assignments')
+                ->withTimestamps();
+}
+
+public function taskComments()
+{
+    return $this->hasMany(\Modules\Tasks\Models\TaskComment::class);
+}
+// In App\Models\User.php
+
+public function groups()
+{
+    return $this->belongsToMany(\Modules\Tasks\Models\Group::class, 'group_user')
+                ->using(\Modules\Tasks\Models\GroupUser::class)
+                ->withPivot('role')
+                ->withTimestamps();
+}
+
+// Helper method to check role in a specific group
+public function roleInGroup($groupId)
+{
+    return $this->groups()->where('group_id', $groupId)->first()?->pivot->role;
+}
+
+public function isAdminInGroup($groupId)
+{
+    return $this->roleInGroup($groupId) === \Modules\Tasks\Models\GroupUser::ROLE_ADMIN;
+}
 }

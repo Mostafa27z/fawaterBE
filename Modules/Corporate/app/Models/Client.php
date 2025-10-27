@@ -4,9 +4,10 @@ namespace Modules\Corporate\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
-
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 class Client extends Model
 {
+    use HasFactory;
     protected $fillable = [
         'name', 'email', 'phone', 'address',
         'corporate_id', 'added_by', 'balance', 'active'
@@ -20,5 +21,9 @@ class Client extends Model
     public function addedBy()
     {
         return $this->belongsTo(User::class, 'added_by');
+    }
+    protected static function newFactory()
+    {
+        return \Modules\Corporate\Database\Factories\ClientFactory::new();
     }
 }

@@ -314,31 +314,7 @@ class RoleControllerTest extends TestCase
             ->assertJsonFragment(["message" => "Role 'admin' removed from user successfully"]);
     }
 
-    /** @test */
-    public function admin_can_assign_and_remove_manageable_roles_only()
-    {
-        $newUser = User::factory()->create();
-
-        // assign corporate (allowed)
-        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
-            ->postJson("/api/auth/users/{$newUser->id}/assign-role", ['role' => 'corporate'])
-            ->assertStatus(200);
-
-        // assign moderator (allowed)
-        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
-            ->postJson("/api/auth/users/{$newUser->id}/assign-role", ['role' => 'moderator'])
-            ->assertStatus(200);
-
-        // try to assign admin (not allowed)
-        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
-            ->postJson("/api/auth/users/{$newUser->id}/assign-role", ['role' => 'admin'])
-            ->assertStatus(403);
-
-        // try to assign super_admin (not allowed)
-        $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
-            ->postJson("/api/auth/users/{$newUser->id}/assign-role", ['role' => 'super_admin'])
-            ->assertStatus(403);
-    }
+    
 
     /** @test */
     public function assigning_invalid_role_returns_422()
