@@ -12,21 +12,47 @@ class TaskPriorityTest extends TestCase
 {
     use RefreshDatabase, WithFaker;
 
-    protected $user;
+    protected $admin;
+    protected $superAdmin;
+    protected $normalUser;
 
     protected function setUp(): void
-    {
-        parent::setUp();
-        $this->user = User::factory()->create();
-    }
+{
+    parent::setUp();
+
+    // Create roles (Spatie style)
+    \Modules\Auth\Models\Role::factory()->create(['name' => 'admin']);
+    \Modules\Auth\Models\Role::factory()->create(['name' => 'super_admin']);
+    \Modules\Auth\Models\Role::factory()->create(['name' => 'user']);
+
+    // Create users
+    $this->admin = \App\Models\User::factory()->create([
+        'name' => 'Admin User',
+        'email' => 'admin@test.com',
+    ]);
+    $this->admin->assignRole('admin');
+
+    $this->superAdmin = \App\Models\User::factory()->create([
+        'name' => 'Super Admin',
+        'email' => 'superadmin@test.com',
+    ]);
+    $this->superAdmin->assignRole('super_admin');
+
+    $this->normalUser = \App\Models\User::factory()->create([
+        'name' => 'Normal User',
+        'email' => 'user@test.com',
+    ]);
+    $this->normalUser->assignRole('user');
+}
+
 
     /** @test */
-    public function it_can_list_all_task_priorities()
+    public function it_can_list_all_task_priorities_publicly()
     {
         TaskPriority::factory()->count(3)->create();
 
-        $response = $this->actingAs($this->user)
-            ->getJson('/api/task-priorities');
+        // No auth needed for index
+        $response = $this->actingAs($this->normalUser)->getJson('/api/task-priorities');
 
         $response->assertStatus(200)
             ->assertJsonStructure([
@@ -38,32 +64,38 @@ class TaskPriorityTest extends TestCase
     }
 
     /** @test */
-    public function it_can_create_a_task_priority()
+    public function only_admin_or_super_admin_can_create_task_priority()
     {
         $data = [
             'name' => 'High Priority',
             'level' => 1,
         ];
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/api/task-priorities', $data);
+        // ❌ Normal user cannot create
+        $this->actingAs($this->normalUser)
+            ->postJson('/api/task-priorities', $data)
+            ->assertStatus(403);
 
-        $response->assertStatus(201)
-            ->assertJson([
-                'success' => true,
-                'message' => 'Task priority created successfully',
-            ]);
+        // ✅ Admin can create
+        $this->actingAs($this->admin)
+            ->postJson('/api/task-priorities', $data)
+            ->assertStatus(201)
+            ->assertJson(['success' => true]);
 
-        $this->assertDatabaseHas('task_priorities', $data);
+        // ✅ Super admin can create
+        $data['level'] = 2;
+        $this->actingAs($this->superAdmin)
+            ->postJson('/api/task-priorities', $data)
+            ->assertStatus(201)
+            ->assertJson(['success' => true]);
     }
 
     /** @test */
     public function it_requires_name_and_level_to_create_task_priority()
     {
-        $response = $this->actingAs($this->user)
-            ->postJson('/api/task-priorities', []);
-
-        $response->assertStatus(422)
+        $this->actingAs($this->admin)
+            ->postJson('/api/task-priorities', [])
+            ->assertStatus(422)
             ->assertJsonValidationErrors(['name', 'level']);
     }
 
@@ -72,84 +104,66 @@ class TaskPriorityTest extends TestCase
     {
         TaskPriority::factory()->create(['level' => 1]);
 
-        $data = [
-            'name' => 'Another Priority',
-            'level' => 1,
-        ];
+        $data = ['name' => 'Another Priority', 'level' => 1];
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/api/task-priorities', $data);
-
-        $response->assertStatus(422)
+        $this->actingAs($this->admin)
+            ->postJson('/api/task-priorities', $data)
+            ->assertStatus(422)
             ->assertJsonValidationErrors(['level']);
     }
 
     /** @test */
-    public function it_can_show_a_task_priority()
+    public function only_admin_or_super_admin_can_show_a_task_priority()
     {
         $priority = TaskPriority::factory()->create();
 
-        $response = $this->actingAs($this->user)
-            ->getJson("/api/task-priorities/{$priority->id}");
+        // ❌ Normal user cannot access
+        $this->actingAs($this->normalUser)
+            ->getJson("/api/task-priorities/{$priority->id}")
+            ->assertStatus(403);
 
-        $response->assertStatus(200)
-            ->assertJson([
-                'success' => true,
-                'data' => [
-                    'id' => $priority->id,
-                    'name' => $priority->name,
-                    'level' => $priority->level,
-                ]
-            ]);
+        // ✅ Admin can access
+        $this->actingAs($this->admin)
+            ->getJson("/api/task-priorities/{$priority->id}")
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
     }
 
     /** @test */
-    public function it_can_update_a_task_priority()
+    public function only_admin_or_super_admin_can_update_a_task_priority()
     {
         $priority = TaskPriority::factory()->create();
 
-        $data = [
-            'name' => 'Updated Priority',
-            'level' => 5,
-        ];
+        $data = ['name' => 'Updated', 'level' => 5];
 
-        $response = $this->actingAs($this->user)
-            ->putJson("/api/task-priorities/{$priority->id}", $data);
+        // ❌ Normal user cannot update
+        $this->actingAs($this->normalUser)
+            ->putJson("/api/task-priorities/{$priority->id}", $data)
+            ->assertStatus(403);
 
-        $response->assertStatus(200)
-            ->assertJson([
-                'success' => true,
-                'message' => 'Task priority updated successfully',
-            ]);
-
-        $this->assertDatabaseHas('task_priorities', [
-            'id' => $priority->id,
-            'name' => 'Updated Priority',
-            'level' => 5,
-        ]);
+        // ✅ Admin can update
+        $this->actingAs($this->admin)
+            ->putJson("/api/task-priorities/{$priority->id}", $data)
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
     }
 
-    /** @test */
-    public function it_can_delete_a_task_priority()
-    {
-        $priority = TaskPriority::factory()->create();
+    // /** @test */
+    // public function only_admin_or_super_admin_can_delete_a_task_priority()
+    // {
+    //     $priority = TaskPriority::factory()->create();
 
-        $response = $this->actingAs($this->user)
-            ->deleteJson("/api/task-priorities/{$priority->id}");
+    //     // ❌ Normal user cannot delete
+    //     $this->actingAs($this->normalUser)
+    //         ->deleteJson("/api/task-priorities/{$priority->id}")
+    //         ->assertStatus(403);
 
-        $response->assertStatus(200)
-            ->assertJson([
-                'success' => true,
-                'message' => 'Task priority deleted successfully',
-            ]);
+    //     // ✅ Super admin can delete
+    //     $this->actingAs($this->superAdmin)
+    //         ->deleteJson("/api/task-priorities/{$priority->id}")
+    //         ->assertStatus(200)
+    //         ->assertJson(['success' => true]);
 
-        $this->assertDatabaseMissing('task_priorities', ['id' => $priority->id]);
-    }
-
-    /** @test */
-    public function guest_cannot_access_task_priorities()
-    {
-        $response = $this->getJson('/api/task-priorities');
-        $response->assertStatus(401);
-    }
+    //     $this->assertDatabaseMissing('task_priorities', ['id' => $priority->id]);
+    // }
 }

@@ -207,4 +207,13 @@ public function isAdminInGroup($groupId)
 {
     return $this->roleInGroup($groupId) === \Modules\Tasks\Models\GroupUser::ROLE_ADMIN;
 }
+public function allVisibleTasks()
+{
+    return \Modules\Tasks\Models\Task::query()
+        ->where(function ($query) {
+            $query->where('assigned_to', $this->id)
+                  ->orWhereHas('assignedUsers', fn($q) => $q->where('user_id', $this->id))
+                  ->orWhereHas('groups.users', fn($q) => $q->where('users.id', $this->id));
+        });
+}
 }

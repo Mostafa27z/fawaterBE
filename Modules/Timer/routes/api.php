@@ -11,6 +11,6 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', "role:corporate"])->group(function () {
     Route::get('/corporate/work-time', [CorporateWorkTimeController::class, 'index']);
 });

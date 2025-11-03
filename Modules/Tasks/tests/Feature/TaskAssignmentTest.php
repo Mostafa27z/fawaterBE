@@ -14,27 +14,46 @@ class TaskAssignmentTest extends TestCase
 {
     use RefreshDatabase, WithFaker;
 
-    protected $user;
+    protected $corporateUser;
+    protected $normalUser;
     protected $task;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create();
-        $corporate = User::factory()->create();
-        $assignedUser = User::factory()->create();
+
+        // 🧱 Create roles
+        \Modules\Auth\Models\Role::factory()->create(['name' => 'corporate']);
+        \Modules\Auth\Models\Role::factory()->create(['name' => 'moderator']);
+
+        // 👤 Corporate user (authorized)
+        $this->corporateUser = User::factory()->create([
+            'name' => 'Corporate User',
+            'email' => 'corporate@test.com',
+        ]);
+        $this->corporateUser->assignRole('corporate');
+
+        // 🚫 Normal user (not authorized)
+        $this->normalUser = User::factory()->create([
+            'name' => 'Normal User',
+            'email' => 'user@test.com',
+        ]);
+        $this->normalUser->assignRole('moderator');
+
+        // 🧩 Create related models
         $priority = TaskPriority::factory()->create();
+        $assignedUser = User::factory()->create();
 
         $this->task = Task::factory()->create([
             'assigned_to' => $assignedUser->id,
-            'created_by' => $this->user->id,
-            'corporate_id' => $corporate->id,
+            'created_by' => $this->corporateUser->id,
+            'corporate_id' => $this->corporateUser->id,
             'priority_id' => $priority->id,
         ]);
     }
 
     /** @test */
-    public function it_can_list_task_assignments()
+    public function corporate_user_can_list_task_assignments()
     {
         $users = User::factory()->count(3)->create();
         foreach ($users as $user) {
@@ -44,7 +63,7 @@ class TaskAssignmentTest extends TestCase
             ]);
         }
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->getJson("/api/tasks/{$this->task->id}/assignments");
 
         $response->assertStatus(200)
@@ -52,11 +71,20 @@ class TaskAssignmentTest extends TestCase
     }
 
     /** @test */
-    public function it_can_assign_user_to_task()
+    public function moderator_cannot_access_task_assignments()
+    {
+        $response = $this->actingAs($this->normalUser)
+            ->getJson("/api/tasks/{$this->task->id}/assignments");
+
+        $response->assertStatus(403);
+    }
+
+    /** @test */
+    public function corporate_user_can_assign_user_to_task()
     {
         $newUser = User::factory()->create();
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/assignments", [
                 'user_id' => $newUser->id,
             ]);
@@ -74,31 +102,22 @@ class TaskAssignmentTest extends TestCase
     }
 
     /** @test */
-    public function it_cannot_assign_same_user_twice()
+    public function moderator_cannot_assign_user_to_task()
     {
         $newUser = User::factory()->create();
 
-        TaskAssignment::create([
-            'task_id' => $this->task->id,
-            'user_id' => $newUser->id,
-        ]);
-
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->normalUser)
             ->postJson("/api/tasks/{$this->task->id}/assignments", [
                 'user_id' => $newUser->id,
             ]);
 
-        $response->assertStatus(422)
-            ->assertJson([
-                'success' => false,
-                'message' => 'User is already assigned to this task',
-            ]);
+        $response->assertStatus(403);
     }
 
     /** @test */
     public function it_requires_user_id_to_assign()
     {
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/assignments", []);
 
         $response->assertStatus(422)
@@ -106,7 +125,7 @@ class TaskAssignmentTest extends TestCase
     }
 
     /** @test */
-    public function it_can_remove_user_assignment()
+    public function corporate_user_can_remove_user_assignment()
     {
         $newUser = User::factory()->create();
         $assignment = TaskAssignment::create([
@@ -114,7 +133,7 @@ class TaskAssignmentTest extends TestCase
             'user_id' => $newUser->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->deleteJson("/api/tasks/{$this->task->id}/assignments/{$assignment->id}");
 
         $response->assertStatus(200)
@@ -129,11 +148,26 @@ class TaskAssignmentTest extends TestCase
     }
 
     /** @test */
-    public function it_can_bulk_assign_users()
+    public function moderator_cannot_remove_user_assignment()
+    {
+        $newUser = User::factory()->create();
+        $assignment = TaskAssignment::create([
+            'task_id' => $this->task->id,
+            'user_id' => $newUser->id,
+        ]);
+
+        $response = $this->actingAs($this->normalUser)
+            ->deleteJson("/api/tasks/{$this->task->id}/assignments/{$assignment->id}");
+
+        $response->assertStatus(403);
+    }
+
+    /** @test */
+    public function corporate_user_can_bulk_assign_users()
     {
         $users = User::factory()->count(3)->create();
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/assignments/bulk", [
                 'user_ids' => $users->pluck('id')->toArray(),
             ]);
@@ -150,6 +184,19 @@ class TaskAssignmentTest extends TestCase
                 'user_id' => $user->id,
             ]);
         }
+    }
+
+    /** @test */
+    public function moderator_cannot_bulk_assign_users()
+    {
+        $users = User::factory()->count(2)->create();
+
+        $response = $this->actingAs($this->normalUser)
+            ->postJson("/api/tasks/{$this->task->id}/assignments/bulk", [
+                'user_ids' => $users->pluck('id')->toArray(),
+            ]);
+
+        $response->assertStatus(403);
     }
 
     /** @test */

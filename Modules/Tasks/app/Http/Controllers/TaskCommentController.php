@@ -41,6 +41,7 @@ class TaskCommentController extends Controller
             'user_id' => Auth::id(),
             'comment' => $validated['comment']
         ]);
+        event(new \Modules\Tasks\Events\TaskCommentCreated($comment));
 
         return response()->json([
             'success' => true,

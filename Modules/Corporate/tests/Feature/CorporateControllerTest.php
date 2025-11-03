@@ -84,20 +84,19 @@ class CorporateControllerTest extends TestCase
         // super admin (not corporate)
         $this->withHeader('Authorization', 'Bearer '.$this->superAdminToken)
             ->getJson('/api/corporate/moderators')
-            ->assertStatus(403)
-            ->assertJsonFragment(['message' => 'Access denied. Corporate role required.']);
+            ->assertStatus(403);
 
         // admin (not corporate)
         $this->withHeader('Authorization', 'Bearer '.$this->adminToken)
             ->getJson('/api/corporate/moderators')
-            ->assertStatus(403)
-            ->assertJsonFragment(['message' => 'Access denied. Corporate role required.']);
+            ->assertStatus(403);
+            
 
         // moderator (not corporate)
         $this->withHeader('Authorization', 'Bearer '.$this->moderatorToken)
             ->getJson('/api/corporate/moderators')
-            ->assertStatus(403)
-            ->assertJsonFragment(['message' => 'Access denied. Corporate role required.']);
+            ->assertStatus(403);
+            
     }
 
     /** @test */
@@ -110,8 +109,8 @@ class CorporateControllerTest extends TestCase
 
         $this->withHeader('Authorization', 'Bearer '.$invalidToken)
             ->getJson('/api/corporate/moderators')
-            ->assertStatus(403)
-            ->assertJsonFragment(['message' => 'Access denied. Corporate role required.']);
+            ->assertStatus(403);
+            
     }
 
     //

@@ -9,37 +9,57 @@ use Modules\Tasks\Models\Task;
 use Modules\Tasks\Models\TaskGroup;
 use Modules\Tasks\Models\Group;
 use Modules\Tasks\Models\TaskPriority;
+use Modules\Auth\Models\Role;
 use App\Models\User;
 
 class TaskGroupTest extends TestCase
 {
     use RefreshDatabase, WithFaker;
 
-    protected $user;
+    protected $corporateUser;
+    protected $normalUser;
     protected $task;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = User::factory()->create();
-        $corporate = User::factory()->create();
-        $assignedUser = User::factory()->create();
+
+        // 🧱 Create roles
+        Role::factory()->create(['name' => 'corporate']);
+        Role::factory()->create(['name' => 'moderator']);
+
+        // 👤 Corporate user (authorized)
+        $this->corporateUser = User::factory()->create([
+            'name' => 'Corporate User',
+            'email' => 'corporate@test.com',
+        ]);
+        $this->corporateUser->assignRole('corporate');
+
+        // 🚫 Normal user (unauthorized)
+        $this->normalUser = User::factory()->create([
+            'name' => 'Normal User',
+            'email' => 'user@test.com',
+        ]);
+        $this->normalUser->assignRole('moderator');
+
+        // 📋 Create a task setup
         $priority = TaskPriority::factory()->create();
+        $assignedUser = User::factory()->create();
 
         $this->task = Task::factory()->create([
             'assigned_to' => $assignedUser->id,
-            'created_by' => $this->user->id,
-            'corporate_id' => $corporate->id,
+            'created_by' => $this->corporateUser->id,
+            'corporate_id' => $this->corporateUser->id,
             'priority_id' => $priority->id,
         ]);
     }
 
     /** @test */
-    public function it_can_list_task_groups()
+    public function corporate_user_can_list_task_groups()
     {
         $groups = Group::factory()->count(3)->create([
-            'corporate_id' => $this->user->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
         foreach ($groups as $group) {
@@ -49,7 +69,7 @@ class TaskGroupTest extends TestCase
             ]);
         }
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->getJson("/api/tasks/{$this->task->id}/groups");
 
         $response->assertStatus(200)
@@ -57,14 +77,14 @@ class TaskGroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_assign_group_to_task()
+    public function corporate_user_can_assign_group_to_task()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->user->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/groups", [
                 'group_id' => $group->id,
             ]);
@@ -85,8 +105,8 @@ class TaskGroupTest extends TestCase
     public function it_cannot_assign_same_group_twice()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->user->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
         TaskGroup::create([
@@ -94,7 +114,7 @@ class TaskGroupTest extends TestCase
             'group_id' => $group->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/groups", [
                 'group_id' => $group->id,
             ]);
@@ -109,7 +129,7 @@ class TaskGroupTest extends TestCase
     /** @test */
     public function it_requires_group_id_to_assign()
     {
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/groups", []);
 
         $response->assertStatus(422)
@@ -117,11 +137,11 @@ class TaskGroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_remove_group_assignment()
+    public function corporate_user_can_remove_group_assignment()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->user->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
         $taskGroup = TaskGroup::create([
@@ -129,7 +149,7 @@ class TaskGroupTest extends TestCase
             'group_id' => $group->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->deleteJson("/api/tasks/{$this->task->id}/groups/{$taskGroup->id}");
 
         $response->assertStatus(200)
@@ -144,14 +164,14 @@ class TaskGroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_bulk_assign_groups()
+    public function corporate_user_can_bulk_assign_groups()
     {
         $groups = Group::factory()->count(3)->create([
-            'corporate_id' => $this->user->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson("/api/tasks/{$this->task->id}/groups/bulk", [
                 'group_ids' => $groups->pluck('id')->toArray(),
             ]);
@@ -175,5 +195,14 @@ class TaskGroupTest extends TestCase
     {
         $response = $this->getJson("/api/tasks/{$this->task->id}/groups");
         $response->assertStatus(401);
+    }
+
+    /** @test */
+    public function non_corporate_user_cannot_access_task_group_routes()
+    {
+        $response = $this->actingAs($this->normalUser)
+            ->getJson("/api/tasks/{$this->task->id}/groups");
+
+        $response->assertStatus(403); // forbidden by 'role:corporate' middleware
     }
 }

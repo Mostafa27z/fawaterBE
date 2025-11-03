@@ -20,7 +20,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 
-Route::prefix('corporate/moderators')->middleware('auth:sanctum')->group(function () {
+Route::prefix('corporate/moderators')->middleware(['auth:sanctum', 'role:corporate'])->group(function () {
     Route::get('/', [CorporateController::class, 'index']); // List moderators
     Route::post('/', [CorporateController::class, 'store']); // Create moderator
     Route::put('/{id}', [CorporateController::class, 'update']); // Update moderator

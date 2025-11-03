@@ -11,7 +11,19 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [
+        \Modules\Tasks\Events\TaskCreated::class => [
+            \Modules\Tasks\Listeners\SendTaskCreatedNotification::class,
+        ],
+        \Modules\Tasks\Events\TaskUpdated::class => [
+            \Modules\Tasks\Listeners\SendTaskUpdatedNotification::class,
+        ],
+        \Modules\Tasks\Events\TaskCommentCreated::class => [
+            \Modules\Tasks\Listeners\NotifyTaskUsersOfNewComment::class,
+        ],
+         
+    ];
+
 
     /**
      * Indicates if events should be discovered.

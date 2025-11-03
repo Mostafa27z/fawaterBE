@@ -12,25 +12,42 @@ class GroupTest extends TestCase
 {
     use RefreshDatabase, WithFaker;
 
-    protected $user;
-    protected $corporate;
+    protected $corporateUser;
+    protected $normalUser;
 
     protected function setUp(): void
-    {
-        parent::setUp();
-        $this->user = User::factory()->create();
-        $this->corporate = User::factory()->create();
-    }
+{
+    parent::setUp();
+
+    // 🧱 Create roles using Spatie model factory
+    \Modules\Auth\Models\Role::factory()->create(['name' => 'corporate']);
+    \Modules\Auth\Models\Role::factory()->create(['name' => 'moderator']);
+
+    // 👤 Corporate user (authorized)
+    $this->corporateUser = \App\Models\User::factory()->create([
+        'name' => 'Corporate User',
+        'email' => 'corporate@test.com',
+    ]);
+    $this->corporateUser->assignRole('corporate');
+
+    // 🚫 Normal user (not authorized)
+    $this->normalUser = \App\Models\User::factory()->create([
+        'name' => 'Normal User',
+        'email' => 'user@test.com',
+    ]);
+    $this->normalUser->assignRole('moderator');
+}
+
 
     /** @test */
-    public function it_can_list_all_groups()
+    public function corporate_user_can_list_all_groups()
     {
         Group::factory()->count(3)->create([
-            'corporate_id' => $this->corporate->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->getJson('/api/groups');
 
         $response->assertStatus(200)
@@ -43,15 +60,24 @@ class GroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_create_a_group()
+    public function non_corporate_user_cannot_access_groups()
+    {
+        $response = $this->actingAs($this->normalUser)
+            ->getJson('/api/groups');
+
+        $response->assertStatus(403);
+    }
+
+    /** @test */
+    public function corporate_user_can_create_a_group()
     {
         $data = [
             'name' => 'Development Team',
-            'corporate_id' => $this->corporate->id,
+            'corporate_id' => $this->corporateUser->id,
             'description' => 'Team for development tasks',
         ];
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson('/api/groups', $data);
 
         $response->assertStatus(201)
@@ -62,15 +88,15 @@ class GroupTest extends TestCase
 
         $this->assertDatabaseHas('groups', [
             'name' => 'Development Team',
-            'corporate_id' => $this->corporate->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
     }
 
     /** @test */
     public function it_requires_name_and_corporate_id_to_create_group()
     {
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->postJson('/api/groups', []);
 
         $response->assertStatus(422)
@@ -78,14 +104,14 @@ class GroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_show_a_group()
+    public function corporate_user_can_show_a_group()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->corporate->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->getJson("/api/groups/{$group->id}");
 
         $response->assertStatus(200)
@@ -99,11 +125,11 @@ class GroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_update_a_group()
+    public function corporate_user_can_update_a_group()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->corporate->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
         $data = [
@@ -111,7 +137,7 @@ class GroupTest extends TestCase
             'description' => 'Updated description',
         ];
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->putJson("/api/groups/{$group->id}", $data);
 
         $response->assertStatus(200)
@@ -127,14 +153,14 @@ class GroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_delete_a_group()
+    public function corporate_user_can_delete_a_group()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->corporate->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->deleteJson("/api/groups/{$group->id}");
 
         $response->assertStatus(200)
@@ -147,11 +173,11 @@ class GroupTest extends TestCase
     }
 
     /** @test */
-    public function it_can_get_users_in_a_group()
+    public function corporate_user_can_get_users_in_a_group()
     {
         $group = Group::factory()->create([
-            'corporate_id' => $this->corporate->id,
-            'created_by' => $this->user->id,
+            'corporate_id' => $this->corporateUser->id,
+            'created_by' => $this->corporateUser->id,
         ]);
 
         $users = User::factory()->count(3)->create();
@@ -159,7 +185,7 @@ class GroupTest extends TestCase
             $group->users()->attach($user->id, ['role' => 'member']);
         }
 
-        $response = $this->actingAs($this->user)
+        $response = $this->actingAs($this->corporateUser)
             ->getJson("/api/groups/{$group->id}/users");
 
         $response->assertStatus(200)

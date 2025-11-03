@@ -20,8 +20,8 @@ class TaskAssignmentFactory extends Factory
         
         return [
             'task_id' => Task::inRandomOrder()->first()?->id,
-            'user_id' => User::factory(['role' => 'moderator']),
-            'assigned_by' => User::factory(['role' => 'corporate']),
+            'user_id' => User::inRandomOrder()->first()?->id,
+            
 
         ];
     }
